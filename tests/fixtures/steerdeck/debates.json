@@ -1,0 +1,26 @@
+[
+  {
+    "id": "deb-duckdb",
+    "rule_id": "keep-duckdb",
+    "node_id": "schema",
+    "directive_id": "dir-duckdb",
+    "supervisor_argument": "Rule keep-duckdb matched Normalize ingest schema: SQLite mention.",
+    "sidecar_verdict": "pushback",
+    "sidecar_argument": "The workspace already standardized on DuckDB for local tests.",
+    "outcome": "escalated",
+    "created_at": "2026-12-19T12:10:00Z",
+    "directive": "always use DuckDB for local tests; do not switch the nightly aggregation path to SQLite"
+  },
+  {
+    "id": "deb-withdrawn",
+    "rule_id": "noise",
+    "node_id": "root",
+    "directive_id": "dir-noise",
+    "supervisor_argument": "noise",
+    "sidecar_verdict": "pushback",
+    "sidecar_argument": "noise",
+    "outcome": "withdrawn",
+    "created_at": "2026-12-19T12:11:00Z",
+    "directive": "ignore this withdrawn debate"
+  }
+]
