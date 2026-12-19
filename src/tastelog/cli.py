@@ -19,17 +19,46 @@ from tastelog.store import TasteStore, find_workspace
 from tastelog.textutil import render_table
 
 
+def _add_common_flags(parser: argparse.ArgumentParser) -> None:
+    """Accept --json/--dir before or after the subcommand.
+
+    ``default=SUPPRESS`` so a subparser default does not clobber a parent value
+    (e.g. ``tastelog --dir ./repo list``).
+    """
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Machine-readable JSON on stdout",
+    )
+    parser.add_argument(
+        "--dir",
+        type=Path,
+        default=argparse.SUPPRESS,
+        help="Workspace root (defaults to cwd / repo root)",
+    )
+
+
+def _flag_json(args: argparse.Namespace) -> bool:
+    return bool(getattr(args, "json", False))
+
+
+def _flag_dir(args: argparse.Namespace) -> Path | None:
+    value = getattr(args, "dir", None)
+    return Path(value) if value is not None else None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="tastelog",
         description="Capture engineer corrections to coding agents and compile them into rules, hooks, and evals.",
     )
     parser.add_argument("--version", action="version", version=f"tastelog {__version__}")
-    parser.add_argument("--dir", type=Path, default=None, help="Workspace root (defaults to cwd / repo root)")
-    parser.add_argument("--json", action="store_true", help="Machine-readable JSON on stdout")
+    _add_common_flags(parser)
     sub = parser.add_subparsers(dest="command", required=True)
 
     record_p = sub.add_parser("record", help="Record a correction into .tastelog/entries/")
+    _add_common_flags(record_p)
     record_p.add_argument("--title", required=True)
     record_p.add_argument("--message", required=True)
     record_p.add_argument("--rationale", default="")
@@ -44,43 +73,51 @@ def main(argv: list[str] | None = None) -> int:
     record_p.add_argument("--id", dest="entry_id", default=None)
 
     import_p = sub.add_parser("import-steerdeck", help="Import settled steerdeck inbox/log JSONL into entries")
+    _add_common_flags(import_p)
     import_p.add_argument("path", type=Path)
 
     compile_p = sub.add_parser("compile", help="Classify corrections and emit the cheapest durable enforcement")
+    _add_common_flags(compile_p)
     compile_p.add_argument("--dry-run", action="store_true", help="Print the plan without writing (default)")
     compile_p.add_argument("--apply", action="store_true", help="Write rules, hooks, and evals idempotently")
     compile_p.add_argument("--provider", default=None, help="deterministic | openai | anthropic")
     compile_p.add_argument("--entry", action="append", default=[], dest="entries")
 
-    sub.add_parser("eval", help="Replay recorded bad/good diffs and report catch rate")
+    eval_p = sub.add_parser("eval", help="Replay recorded bad/good diffs and report catch rate")
+    _add_common_flags(eval_p)
 
     check_p = sub.add_parser("check-diff", help="Check a live git diff against compiled evals and hooks")
+    _add_common_flags(check_p)
     check_p.add_argument("--diff", type=Path, default=None, help="Diff file, or - for stdin")
 
     demo_p = sub.add_parser("demo", help="End-to-end before/after demo in a temp directory")
-    demo_p.add_argument("--dir", type=Path, default=None, dest="demo_dir")
+    _add_common_flags(demo_p)
 
-    sub.add_parser("list", help="List recorded corrections")
+    list_p = sub.add_parser("list", help="List recorded corrections")
+    _add_common_flags(list_p)
 
     hook_p = sub.add_parser("hook", help="PreToolUse hook helper")
+    _add_common_flags(hook_p)
     hook_sub = hook_p.add_subparsers(dest="hook_command", required=True)
-    hook_sub.add_parser("pretooluse", help="Read a hook event on stdin and allow or deny")
+    hook_pre = hook_sub.add_parser("pretooluse", help="Read a hook event on stdin and allow or deny")
+    _add_common_flags(hook_pre)
     hook_cfg = hook_sub.add_parser("print-config", help="Print Claude Code and Cursor hook snippets")
+    _add_common_flags(hook_cfg)
     hook_cfg.add_argument("--claude", action="store_true")
     hook_cfg.add_argument("--cursor", action="store_true")
 
     args = parser.parse_args(argv)
-    as_json = bool(getattr(args, "json", False))
+    as_json = _flag_json(args)
     if args.command == "demo":
         try:
-            run_demo(args.demo_dir, as_json=as_json)
+            run_demo(_flag_dir(args), as_json=as_json)
         except SystemExit as exc:
             return int(exc.code or 1)
         return 0
     if args.command == "hook":
         return cmd_hook(args, as_json)
 
-    root = find_workspace(args.dir)
+    root = find_workspace(_flag_dir(args))
     store = TasteStore(root)
     if args.command == "record":
         return cmd_record(args, store, as_json)

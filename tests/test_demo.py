@@ -26,3 +26,12 @@ def test_demo_cli_json(tmp_path: Path, capsys) -> None:
     kinds = {item["primary"] for item in payload["compile"]["items"]}
     assert "hook" in kinds
     assert "eval" in kinds
+
+
+def test_demo_json_flag_after_subcommand(tmp_path: Path, capsys) -> None:
+    code = main(["demo", "--json", "--dir", str(tmp_path / "post-flag-demo")])
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["passed"] is True
+    assert payload["eval"]["caught"] == payload["eval"]["bad_total"] == 3
+    assert payload["eval"]["good_passed"] == payload["eval"]["good_total"] == 3
